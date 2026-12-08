@@ -1,15 +1,17 @@
 package com.serhiy.warrantykeeper.data
 
+import com.serhiy.warrantykeeper.ui.WarrantyIcon
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
  * CSV format (RFC 4180 style, UTF-8 with BOM so Excel opens it correctly):
- * name,shop,purchase_date,warranty_months,reminder_days
+ * name,shop,purchase_date,warranty_months,reminder_days,icon
+ * (the icon column is optional on import)
  * Dates are ISO (yyyy-MM-dd); dd.MM.yyyy and dd/MM/yyyy are also accepted on import.
  */
 object WarrantyCsv {
-    private val HEADER = listOf("name", "shop", "purchase_date", "warranty_months", "reminder_days")
+    private val HEADER = listOf("name", "shop", "purchase_date", "warranty_months", "reminder_days", "icon")
     private val DATE_FORMATS = listOf(
         DateTimeFormatter.ISO_LOCAL_DATE,
         DateTimeFormatter.ofPattern("d.M.yyyy"),
@@ -29,6 +31,7 @@ object WarrantyCsv {
                     w.purchaseDate().toString(),
                     w.warrantyMonths.toString(),
                     w.reminderDays.toString(),
+                    w.iconType,
                 ).joinToString(",") { escape(it) }
             ).append("\r\n")
         }
@@ -47,6 +50,7 @@ object WarrantyCsv {
         val iDate = idx("purchase_date", 2)
         val iMonths = idx("warranty_months", 3)
         val iReminder = idx("reminder_days", 4)
+        val iIcon = idx("icon", 5)
 
         val items = mutableListOf<Warranty>()
         var skipped = 0
@@ -66,6 +70,7 @@ object WarrantyCsv {
                 purchaseEpochDay = date.toEpochDay(),
                 warrantyMonths = months,
                 reminderDays = reminder,
+                iconType = WarrantyIcon.fromKey(cell(iIcon)).key,
             )
         }
         return ImportResult(items, skipped)

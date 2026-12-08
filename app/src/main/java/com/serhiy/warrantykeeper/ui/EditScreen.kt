@@ -26,6 +26,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +83,7 @@ fun EditScreen(
     var reminderDays by rememberSaveable {
         mutableIntStateOf(initial?.reminderDays ?: DEFAULT_REMINDER_DAYS)
     }
+    var iconKey by rememberSaveable { mutableStateOf(initial?.iconType ?: WarrantyIcon.DEFAULT.key) }
     var showPicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -209,6 +211,22 @@ fun EditScreen(
             }
 
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Icon", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WarrantyIcon.entries.forEach { icon ->
+                        FilterChip(
+                            selected = iconKey == icon.key,
+                            onClick = { iconKey = icon.key },
+                            label = { Text(icon.label) },
+                            leadingIcon = {
+                                Icon(icon.vector, null, Modifier.size(FilterChipDefaults.IconSize))
+                            }
+                        )
+                    }
+                }
+            }
+
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Remind me", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     REMINDER_PRESETS.forEach { d ->
@@ -231,6 +249,7 @@ fun EditScreen(
                             purchaseEpochDay = dateDay,
                             warrantyMonths = months,
                             reminderDays = reminderDays,
+                            iconType = iconKey,
                         )
                     )
                 },

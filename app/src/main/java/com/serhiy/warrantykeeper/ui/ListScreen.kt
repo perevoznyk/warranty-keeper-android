@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -263,7 +262,7 @@ private fun WarrantyCard(w: Warranty, today: LocalDate, onClick: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Outlined.Inventory2, null,
+                    WarrantyIcon.fromKey(w.iconType).vector, null,
                     tint = if (expired) MaterialTheme.colorScheme.onSurfaceVariant else Lime
                 )
             }

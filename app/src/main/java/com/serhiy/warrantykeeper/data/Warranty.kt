@@ -1,5 +1,6 @@
 package com.serhiy.warrantykeeper.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.time.LocalDate
@@ -17,6 +18,7 @@ data class Warranty(
     val purchaseEpochDay: Long,
     val warrantyMonths: Int = DEFAULT_MONTHS,
     val reminderDays: Int = DEFAULT_REMINDER_DAYS,
+    @ColumnInfo(defaultValue = "DEFAULT") val iconType: String = "DEFAULT",
 )
 
 fun Warranty.purchaseDate(): LocalDate = LocalDate.ofEpochDay(purchaseEpochDay)
