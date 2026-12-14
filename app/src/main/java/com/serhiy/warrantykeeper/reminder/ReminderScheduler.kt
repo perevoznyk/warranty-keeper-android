@@ -8,10 +8,15 @@ import com.serhiy.warrantykeeper.data.Warranty
 import com.serhiy.warrantykeeper.data.expiryDate
 import java.time.ZoneId
 
+/**
+ * Schedules one inexact alarm per item: 09:00 local time, [Warranty.reminderDays] days before
+ * expiry. Inexact alarms need no special permission (unlike exact alarms on Android 12+).
+ * Alarms are lost on reboot, app update and force-stop, so [scheduleAll] is called on those
+ * events and at every app start.
+ */
 class ReminderScheduler(private val context: Context) {
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
 
-    /** Schedules a notification at 09:00, [Warranty.reminderDays] days before expiry. */
     fun schedule(w: Warranty) {
         cancel(w.id)
         if (w.reminderDays <= 0) return
@@ -38,13 +43,14 @@ class ReminderScheduler(private val context: Context) {
         )
     }
 
+    fun scheduleAll(items: List<Warranty>) = items.forEach(::schedule)
+
     fun cancel(id: Long) {
-        val intent = Intent(context, ReminderReceiver::class.java)
-        alarmManager.cancel(
-            PendingIntent.getBroadcast(
-                context, id.toInt(), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        )
+        val existing = PendingIntent.getBroadcast(
+            context, id.toInt(), Intent(context, ReminderReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+        alarmManager.cancel(existing)
+        existing.cancel()
     }
 }

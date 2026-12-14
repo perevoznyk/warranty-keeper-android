@@ -1,5 +1,6 @@
 package com.serhiy.warrantykeeper.reminder
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -14,6 +15,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 class ReminderReceiver : BroadcastReceiver() {
+    @SuppressLint("MissingPermission") // guarded by areNotificationsEnabled()
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(EXTRA_ID, 0L)
         val name = intent.getStringExtra(EXTRA_NAME) ?: return
@@ -21,6 +23,9 @@ class ReminderReceiver : BroadcastReceiver() {
             ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val date = expiry?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
         val text = if (date != null) "$name — warranty ends on $date" else name
+
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
 
         val open = PendingIntent.getActivity(
             context, id.toInt(),
@@ -33,14 +38,11 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentTitle("Warranty ending soon")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        try {
-            NotificationManagerCompat.from(context).notify(id.toInt(), notification)
-        } catch (_: SecurityException) {
-            // Notification permission not granted.
-        }
+        manager.notify(id.toInt(), notification)
     }
 
     companion object {

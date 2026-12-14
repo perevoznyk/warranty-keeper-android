@@ -8,15 +8,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** Alarms are cleared on reboot, so schedule them again. */
+/** Alarms are cleared on reboot and when the app is updated, so schedule them again. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
+        ) return
         val pending = goAsync()
+        val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val scheduler = ReminderScheduler(context)
-                AppDatabase.get(context).dao().getAll().forEach { scheduler.schedule(it) }
+                ReminderScheduler(appContext).scheduleAll(AppDatabase.get(appContext).dao().getAll())
             } finally {
                 pending.finish()
             }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FileDownload
@@ -50,21 +51,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.serhiy.warrantykeeper.data.Warranty
+import com.serhiy.warrantykeeper.data.WarrantyIcon
 import com.serhiy.warrantykeeper.data.daysLeft
 import com.serhiy.warrantykeeper.data.expiryDate
 import com.serhiy.warrantykeeper.data.isExpired
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
-
-internal val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 private enum class Filter { ALL, EXPIRING, EXPIRED }
 
@@ -80,29 +78,33 @@ fun ListScreen(
     onExport: () -> Unit,
     onImport: () -> Unit,
 ) {
-    val today = LocalDate.now()
+    val today = rememberToday()
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    val active = items.filter { !it.isExpired(today) }
-    val expiring = active.filter { it.daysLeft(today) <= EXPIRING_DAYS }
-    val expired = items.filter { it.isExpired(today) }
+    val active = remember(items, today) { items.filter { !it.isExpired(today) } }
+    val expiring = remember(active, today) { active.filter { it.daysLeft(today) <= EXPIRING_DAYS } }
+    val expired = remember(items, today) { items.filter { it.isExpired(today) } }
 
-    val shown = when (filter) {
-        Filter.ALL -> items
-        Filter.EXPIRING -> expiring
-        Filter.EXPIRED -> expired
-    }.filter {
-        query.isBlank() || it.name.contains(query, ignoreCase = true) ||
-            it.shop.contains(query, ignoreCase = true)
-    }.sortedWith(
-        compareBy<Warranty> { it.isExpired(today) }.thenBy {
-            // active: soonest expiry first; expired: most recently expired first
-            if (it.isExpired(today)) -it.expiryDate().toEpochDay() else it.expiryDate().toEpochDay()
+    val shown = remember(items, today, filter, query) {
+        val base = when (filter) {
+            Filter.ALL -> items
+            Filter.EXPIRING -> expiring
+            Filter.EXPIRED -> expired
         }
-    )
+        base.filter {
+            query.isBlank() || it.name.contains(query, ignoreCase = true) ||
+                it.shop.contains(query, ignoreCase = true)
+        }.sortedWith(
+            // active first (soonest expiry on top), then expired (most recently expired on top)
+            compareBy<Warranty>(
+                { it.isExpired(today) },
+                { if (it.isExpired(today)) -it.expiryDate().toEpochDay() else it.expiryDate().toEpochDay() }
+            )
+        )
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -112,7 +114,7 @@ fun ListScreen(
                 title = { Text("Warranty keeper", fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More")
+                        Icon(Icons.Default.MoreVert, contentDescription = "More options")
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -145,64 +147,68 @@ fun ListScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = pad.calculateTopPadding(),
-                end = 16.dp,
-                bottom = pad.calculateBottomPadding() + 96.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                SummaryCard(activeCount = active.size, expiringCount = expiring.size)
-            }
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search by item or shop") },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    keyboardOptions = KeyboardOptions.Default,
-                )
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = filter == Filter.ALL,
-                        onClick = { filter = Filter.ALL },
-                        label = { Text("All ${items.size}") }
-                    )
-                    FilterChip(
-                        selected = filter == Filter.EXPIRING,
-                        onClick = { filter = Filter.EXPIRING },
-                        label = { Text("Expiring ${expiring.size}") }
-                    )
-                    FilterChip(
-                        selected = filter == Filter.EXPIRED,
-                        onClick = { filter = Filter.EXPIRED },
-                        label = { Text("Expired ${expired.size}") }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .widthIn(max = MaxContentWidth),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = pad.calculateTopPadding(),
+                    end = 16.dp,
+                    bottom = pad.calculateBottomPadding() + 96.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    SummaryCard(activeCount = active.size, expiringCount = expiring.size)
+                }
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Search by item or shop") },
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
                     )
                 }
-            }
-            items(shown, key = { it.id }) { w ->
-                WarrantyCard(w, today) { onOpen(w.id) }
-            }
-            if (shown.isEmpty()) {
                 item {
-                    Text(
-                        text = if (items.isEmpty()) "No items yet.\nTap Add to save your first purchase."
-                        else "Nothing here.",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = filter == Filter.ALL,
+                            onClick = { filter = Filter.ALL },
+                            label = { Text("All ${items.size}") }
+                        )
+                        FilterChip(
+                            selected = filter == Filter.EXPIRING,
+                            onClick = { filter = Filter.EXPIRING },
+                            label = { Text("Expiring ${expiring.size}") }
+                        )
+                        FilterChip(
+                            selected = filter == Filter.EXPIRED,
+                            onClick = { filter = Filter.EXPIRED },
+                            label = { Text("Expired ${expired.size}") }
+                        )
+                    }
+                }
+                items(shown, key = { it.id }) { w ->
+                    WarrantyCard(w, today) { onOpen(w.id) }
+                }
+                if (shown.isEmpty()) {
+                    item {
+                        Text(
+                            text = if (items.isEmpty()) "No items yet.\nTap Add to save your first purchase."
+                            else "Nothing here.",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -224,7 +230,7 @@ private fun SummaryCard(activeCount: Int, expiringCount: Int) {
                 Text(
                     "COVERED RIGHT NOW",
                     style = MaterialTheme.typography.labelMedium,
-                    letterSpacing = MaterialTheme.typography.labelMedium.letterSpacing
+                    letterSpacing = 1.5.sp,
                 )
                 Text(
                     "$activeCount ${if (activeCount == 1) "item" else "items"}",
@@ -268,7 +274,7 @@ private fun WarrantyCard(w: Warranty, today: LocalDate, onClick: () -> Unit) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                // Name may be long: no line limit, it simply wraps.
+                // The name can be long: no line limit, it simply wraps.
                 Text(
                     w.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -277,7 +283,7 @@ private fun WarrantyCard(w: Warranty, today: LocalDate, onClick: () -> Unit) {
                 val sub = buildString {
                     if (w.shop.isNotBlank()) append(w.shop).append(" · ")
                     append(if (expired) "ended " else "ends ")
-                    append(w.expiryDate().format(dateFormatter))
+                    append(w.expiryDate().formatMedium())
                 }
                 Text(
                     sub,

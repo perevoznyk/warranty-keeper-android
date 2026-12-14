@@ -1,22 +1,27 @@
 package com.serhiy.warrantykeeper.data
 
-import com.serhiy.warrantykeeper.ui.WarrantyIcon
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
  * CSV format (RFC 4180 style, UTF-8 with BOM so Excel opens it correctly):
- * name,shop,purchase_date,warranty_months,reminder_days,icon
- * (the icon column is optional on import)
+ *
+ *     name,shop,purchase_date,warranty_months,reminder_days,icon
+ *
  * Dates are ISO (yyyy-MM-dd); dd.MM.yyyy and dd/MM/yyyy are also accepted on import.
+ * Columns are found by header name; reminder_days and icon are optional. ';' separated files
+ * (common with European Excel) are detected automatically.
  */
 object WarrantyCsv {
     private val HEADER = listOf("name", "shop", "purchase_date", "warranty_months", "reminder_days", "icon")
     private val DATE_FORMATS = listOf(
         DateTimeFormatter.ISO_LOCAL_DATE,
-        DateTimeFormatter.ofPattern("d.M.yyyy"),
-        DateTimeFormatter.ofPattern("d/M/yyyy"),
+        DateTimeFormatter.ofPattern("d.M.uuuu"),
+        DateTimeFormatter.ofPattern("d/M/uuuu"),
     )
+
+    // Spreadsheet apps treat cells starting with these characters as formulas.
+    private val FORMULA_PREFIXES = setOf('=', '+', '-', '@', '\t', '\r')
 
     data class ImportResult(val items: List<Warranty>, val skipped: Int)
 
@@ -26,8 +31,8 @@ object WarrantyCsv {
         for (w in items) {
             append(
                 listOf(
-                    w.name,
-                    w.shop,
+                    protect(w.name),
+                    protect(w.shop),
                     w.purchaseDate().toString(),
                     w.warrantyMonths.toString(),
                     w.reminderDays.toString(),
@@ -56,31 +61,37 @@ object WarrantyCsv {
         var skipped = 0
         for (row in if (hasHeader) rows.drop(1) else rows) {
             fun cell(i: Int) = if (i >= 0 && i < row.size) row[i].trim() else ""
-            val name = cell(iName)
+            val name = unprotect(cell(iName))
             val date = parseDate(cell(iDate))
             if (name.isBlank() || date == null) {
                 skipped++
                 continue
             }
-            val months = cell(iMonths).toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_MONTHS
-            val reminder = cell(iReminder).toIntOrNull()?.coerceAtLeast(0) ?: DEFAULT_REMINDER_DAYS
             items += Warranty(
                 name = name,
-                shop = cell(iShop),
+                shop = unprotect(cell(iShop)),
                 purchaseEpochDay = date.toEpochDay(),
-                warrantyMonths = months,
-                reminderDays = reminder,
+                warrantyMonths = cell(iMonths).toIntOrNull()?.takeIf { it in 1..MAX_MONTHS } ?: DEFAULT_MONTHS,
+                reminderDays = cell(iReminder).toIntOrNull()?.coerceIn(0, MAX_REMINDER_DAYS)
+                    ?: DEFAULT_REMINDER_DAYS,
                 iconType = WarrantyIcon.fromKey(cell(iIcon)).key,
             )
         }
         return ImportResult(items, skipped)
     }
 
+    private fun protect(s: String): String =
+        if (s.isNotEmpty() && s[0] in FORMULA_PREFIXES) "'$s" else s
+
+    private fun unprotect(s: String): String =
+        if (s.length > 1 && s[0] == '\'' && s[1] in FORMULA_PREFIXES) s.substring(1) else s
+
     private fun parseDate(s: String): LocalDate? {
         for (f in DATE_FORMATS) {
             try {
                 return LocalDate.parse(s, f)
             } catch (_: Exception) {
+                // try the next format
             }
         }
         return null

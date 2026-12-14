@@ -8,7 +8,9 @@ import java.time.Period
 import java.time.temporal.ChronoUnit
 
 const val DEFAULT_MONTHS = 24          // 2 years by default
+const val MAX_MONTHS = 1200            // 100 years; keeps date arithmetic safe
 const val DEFAULT_REMINDER_DAYS = 30   // 0 = no reminder
+const val MAX_REMINDER_DAYS = 365
 
 @Entity(tableName = "warranties")
 data class Warranty(
@@ -18,13 +20,15 @@ data class Warranty(
     val purchaseEpochDay: Long,
     val warrantyMonths: Int = DEFAULT_MONTHS,
     val reminderDays: Int = DEFAULT_REMINDER_DAYS,
-    @ColumnInfo(defaultValue = "'DEFAULT'") val iconType: String = "DEFAULT",
+    // The default must be a quoted SQL literal, otherwise Room cannot create/validate the column.
+    @ColumnInfo(defaultValue = "'DEFAULT'") val iconType: String = WarrantyIcon.DEFAULT.key,
 )
 
 fun Warranty.purchaseDate(): LocalDate = LocalDate.ofEpochDay(purchaseEpochDay)
 
 /** Last day the warranty is valid. */
-fun Warranty.expiryDate(): LocalDate = purchaseDate().plusMonths(warrantyMonths.toLong())
+fun Warranty.expiryDate(): LocalDate =
+    purchaseDate().plusMonths(warrantyMonths.coerceIn(1, MAX_MONTHS).toLong())
 
 fun Warranty.daysLeft(today: LocalDate = LocalDate.now()): Long =
     ChronoUnit.DAYS.between(today, expiryDate())
